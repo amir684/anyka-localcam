@@ -1,0 +1,7 @@
+# never commit real secrets or device dumps
+config/wifi.json
+config/battery.conf
+*.bin
+*.dat
+session.log
+backup/

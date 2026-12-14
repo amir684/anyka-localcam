@@ -1,0 +1,139 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LocalCam</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--warn:#d29922}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+header .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+header h1{font-size:18px;margin:0;font-weight:650}
+header .tag{margin-left:auto;font-size:12px;color:var(--mut);border:1px solid var(--line);padding:3px 8px;border-radius:20px}
+main{max-width:860px;margin:0 auto;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{margin:0 0 12px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #21262d}
+.row:last-child{border-bottom:0}.row .k{color:var(--mut)}.row .v{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line)}
+.pill.on{color:var(--ok);border-color:#1f4428;background:#0f2417}
+.pill.off{color:var(--warn);border-color:#4a3a12;background:#241d0f}
+code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:13px;word-break:break-all;display:inline-block}
+.live{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:10px}
+.live img{width:100%;height:100%;object-fit:contain;display:none}
+.live.hasframe img{display:block}
+.poster{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--mut);text-align:center;padding:12px}
+.live.hasframe .poster{display:none}
+.poster .big{font-size:16px;color:var(--fg);letter-spacing:.1em;font-weight:600}
+.poster .sub{font-size:12px;max-width:280px}
+.nosig{width:50px;height:50px;border-radius:50%;border:2px solid var(--warn);color:var(--warn);display:flex;align-items:center;justify-content:center;font-size:24px;animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+.livebar{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mut);margin-bottom:16px}
+.livebar .ld{width:8px;height:8px;border-radius:50%;background:var(--warn);transition:.3s}
+.livebar.on .ld{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.bat{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.batbox{position:relative;width:76px;height:34px;border:2px solid var(--fg);border-radius:5px;padding:3px}
+.batbox:after{content:"";position:absolute;right:-6px;top:9px;width:4px;height:14px;background:var(--fg);border-radius:0 2px 2px 0}
+.batfill{height:100%;border-radius:2px;background:var(--ok);width:0;transition:width .4s,background .4s}
+.batpct{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.batv{font-size:12px;color:var(--mut)}
+.muted{font-size:12px;color:var(--mut)}
+.copy{cursor:pointer;color:var(--acc);font-size:12px;margin-left:8px;user-select:none}
+.uri{display:flex;align-items:center;gap:8px;margin:8px 0}
+footer{max-width:860px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-size:12px}
+.spin{color:var(--mut)}
+</style></head><body>
+<header><span class="dot"></span><h1>LocalCam</h1><span class="tag" id="model">AK3918EV330</span></header>
+<main>
+<div class="live" id="live">
+  <img id="cam" alt="camera frame">
+  <div class="poster">
+    <div class="nosig">&#9888;</div>
+    <div class="big">NO SIGNAL</div>
+    <div class="sub">No image sensor detected. Connect a sensor and the live view appears here automatically.</div>
+  </div>
+</div>
+<div class="livebar" id="livebar"><span class="ld"></span><span id="livetxt">live snapshot &middot; /onvif/snapshot &middot; refresh 2.5s</span></div>
+<div class="grid">
+  <div class="card"><h2>Device</h2>
+    <div class="row"><span class="k">SoC</span><span class="v" id="soc">—</span></div>
+    <div class="row"><span class="k">Kernel</span><span class="v" id="kernel">—</span></div>
+    <div class="row"><span class="k">Sensor</span><span class="v" id="sensor">—</span></div>
+  </div>
+  <div class="card"><h2>Network</h2>
+    <div class="row"><span class="k">Wi-Fi SSID</span><span class="v" id="ssid">—</span></div>
+    <div class="row"><span class="k">IP</span><span class="v" id="ip">—</span></div>
+    <div class="row"><span class="k">MAC</span><span class="v" id="mac">—</span></div>
+  </div>
+  <div class="card"><h2>Services</h2>
+    <div class="row"><span class="k">RTSP :554</span><span class="v"><span class="pill" id="rtsp">—</span></span></div>
+    <div class="row"><span class="k">ONVIF :8999</span><span class="v"><span class="pill" id="onvif">—</span></span></div>
+    <div class="row"><span class="k">GooLink cloud</span><span class="v"><span class="pill off" id="cloud">—</span></span></div>
+  </div>
+  <div class="card"><h2>Power / ADC</h2>
+    <div class="bat" id="batwrap" style="display:none">
+      <div class="batbox"><div class="batfill" id="batfill"></div></div>
+      <div><div class="batpct" id="batpct">—</div><div class="batv" id="batv">—</div></div>
+    </div>
+    <div class="row"><span class="k">SAR-ADC ch0</span><span class="v" id="adc0">—</span></div>
+    <div class="row"><span class="k">ch1</span><span class="v" id="adc1">—</span></div>
+    <div class="row"><span class="k">ch2</span><span class="v" id="adc2">—</span></div>
+    <div class="muted" id="adcnote" style="margin-top:8px">raw counts &middot; one channel is the battery via a divider — calibrate in /rom/config/battery.conf</div>
+  </div>
+</div>
+<div class="card" style="margin-top:14px"><h2>Streams</h2>
+  <div class="uri">Main <code id="rtspmain">rtsp://…:554</code><span class="copy" data-t="rtspmain">copy</span></div>
+  <div class="uri">ONVIF <code id="onvifurl">http://…:8999/onvif/device_service</code><span class="copy" data-t="onvifurl">copy</span></div>
+  <p class="spin" style="font-size:12px">Point your NVR at the ONVIF URL (it auto-discovers profiles). The RTSP path is issued per-session by ONVIF GetStreamUri.</p>
+</div>
+</main>
+<footer>Served from the camera · <span id="src" class="spin">reading live state…</span></footer>
+<script>
+function set(id,v){var e=document.getElementById(id);if(e)e.textContent=v}
+function pill(id,on,t){var e=document.getElementById(id);if(!e)return;e.textContent=t||(on?'running':'off');e.className='pill '+(on?'on':'off')}
+document.querySelectorAll('.copy').forEach(function(c){c.onclick=function(){var t=document.getElementById(c.dataset.t).textContent;navigator.clipboard&&navigator.clipboard.writeText(t);c.textContent='copied';setTimeout(function(){c.textContent='copy'},1200)}});
+
+var BAT=null;
+fetch('/api/state').then(function(r){return r.json()}).then(function(d){
+  set('src','live');set('model',d.model);set('soc',d.soc);set('kernel',d.kernel);set('sensor',d.sensor);
+  set('ssid',d.ssid);set('ip',d.ip);set('mac',d.mac);
+  pill('rtsp',d.rtsp);pill('onvif',d.onvif);pill('cloud',d.cloud,d.cloud?'running':'disabled');
+  set('rtspmain','rtsp://'+d.ip+':554/  (via ONVIF)');
+  set('onvifurl','http://'+d.ip+':8999/onvif/device_service');
+  BAT=d.battery||null;
+  if(BAT){document.getElementById('batwrap').style.display='flex';}
+}).catch(function(e){set('src','offline — static view')});
+
+// live SAR-ADC polling
+function fmtv(raw,scale){return (raw*scale).toFixed(3)+' V'}
+function pollAdc(){
+  fetch('/api/adc').then(function(r){return r.json()}).then(function(a){
+    var sc=a.scale||0, c=a.ch||[0,0,0];
+    for(var i=0;i<3;i++){set('adc'+i, c[i]+'  ('+fmtv(c[i],sc)+')');}
+    if(BAT){
+      var vpin=c[BAT.ch]*sc, vbat=vpin*(BAT.div||1);
+      var pct=Math.round(Math.max(0,Math.min(1,(vbat-BAT.vmin)/(BAT.vmax-BAT.vmin)))*100);
+      set('batpct',pct+'%'); set('batv',vbat.toFixed(2)+' V  (ch'+BAT.ch+')');
+      var f=document.getElementById('batfill'); f.style.width=pct+'%';
+      f.style.background = pct<20?'#f85149':(pct<50?'#d29922':'#3fb950');
+    }
+  }).catch(function(){});
+}
+pollAdc(); setInterval(pollAdc,3000);
+
+// live snapshot viewer
+(function(){
+  var live=document.getElementById('live'), cam=document.getElementById('cam'),
+      bar=document.getElementById('livebar'), txt=document.getElementById('livetxt');
+  var base=location.protocol+'//'+location.hostname+':8999/onvif/snapshot';
+  function noframe(){ live.classList.remove('hasframe'); bar.classList.remove('on'); txt.textContent='no frame (sensor?) · retrying'; }
+  function tick(){
+    var img=new Image(), done=false;
+    var to=setTimeout(function(){ if(!done){ done=true; noframe(); } }, 3000);
+    img.onload=function(){ if(done)return; done=true; clearTimeout(to); cam.src=img.src; live.classList.add('hasframe'); bar.classList.add('on'); txt.textContent='live · '+new Date().toLocaleTimeString(); };
+    img.onerror=function(){ if(done)return; done=true; clearTimeout(to); noframe(); };
+    img.src=base+'?t='+Date.now();
+  }
+  tick(); setInterval(tick, 2500);
+})();
+</script>
+</body></html>

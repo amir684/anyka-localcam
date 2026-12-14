@@ -1,0 +1,52 @@
+#!/bin/sh
+# LocalCam user launcher. Lives on the camera's writable /rom (jffs2), so it can
+# be edited at any time over telnet WITHOUT re-packing system.dat.
+# Started at boot by the two-line hook appended to /system/bin/ipcam.sh.
+
+IIO=/sys/bus/iio/devices/iio:device0
+
+# --- wait up to ~60s for Wi-Fi (the stock "networks" app joins using /rom/config/wifi.json) ---
+i=0
+while [ $i -lt 60 ]; do
+  ifconfig wlan0 2>/dev/null | grep -q "inet addr" && break
+  i=$((i+1)); sleep 1
+done
+
+# --- keep inbound TCP responsive: disable the RTL8188 firmware power-save ---
+echo 0 > /proc/net/rtl8188fu/wlan0/en_fwps 2>/dev/null
+
+# --- passwordless root shell over the network for development ---
+# (the stock login-gated telnetd already holds :23, so we use :2323)
+telnetd -l /bin/sh -p 2323 &
+
+# --- keep the GooLink cloud app (p2papp) dead: kill its run_app.sh respawner,
+#     then the binary (it ignores SIGTERM, so -9) ---
+( while true; do
+    kill $(ps | grep '[r]un_app.sh p2papp' | awk '{print $1}') 2>/dev/null
+    kill -9 $(ps | grep '[p]2papp' | awk '{print $1}') 2>/dev/null
+    sleep 10
+  done ) &
+
+# --- populate the web root in RAM ---
+mkdir -p /tmp/www
+cp /rom/www/index.html /tmp/www/index.html 2>/dev/null
+cp /rom/www/httpd.sh  /tmp/www/httpd.sh  2>/dev/null
+chmod +x /tmp/www/httpd.sh
+
+# --- build a static state.json (device facts + battery calibration) ---
+IP=`ifconfig wlan0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p'`
+MAC=`ifconfig wlan0 2>/dev/null | sed -n 's/.*HWaddr \([0-9A-Fa-f:]*\).*/\1/p'`
+SSID=`sed -n 's/.*"ssid"[ ]*:[ ]*"\([^"]*\)".*/\1/p' /rom/config/wifi.json 2>/dev/null`
+[ -z "$SSID" ] && SSID="(wifi)"
+
+# optional battery calibration: /rom/config/battery.conf with e.g.  CH=2 DIV=2.0 VMIN=3.3 VMAX=4.2
+BAT="null"
+if [ -f /rom/config/battery.conf ]; then
+  . /rom/config/battery.conf 2>/dev/null
+  BAT="{\"ch\":${CH:-2},\"div\":${DIV:-1},\"vmin\":${VMIN:-3.3},\"vmax\":${VMAX:-4.2}}"
+fi
+
+printf '{"model":"AK3918EV330","soc":"ARMv5TEJ Anyka","kernel":"4.4.192","sensor":"SOI JX-H63 720p","ssid":"%s","ip":"%s","mac":"%s","signal":"2.4GHz 11n","rtsp":true,"onvif":true,"cloud":false,"battery":%s}' "$SSID" "$IP" "$MAC" "$BAT" > /tmp/www/state.json
+
+# --- start the web server on :80 ---
+tcpsvd -c 10 0.0.0.0 80 /tmp/www/httpd.sh >/tmp/httpd.log 2>&1 &

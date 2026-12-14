@@ -1,0 +1,12 @@
+# Battery calibration for the SAR-ADC, copied to /rom/config/battery.conf once
+# you know which channel is the battery and the divider ratio.
+#
+# CH    = which SAR-ADC channel reads the battery (0, 1 or 2)
+# DIV   = hardware divider ratio: Vbattery = Vpin * DIV
+#         (measure battery with a multimeter, divide by the channel's pin volts)
+# VMIN  = empty voltage  -> 0%   (Li-ion ~3.3)
+# VMAX  = full  voltage  -> 100% (Li-ion ~4.2)
+CH=2
+DIV=2.0
+VMIN=3.3
+VMAX=4.2
