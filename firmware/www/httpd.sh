@@ -34,6 +34,16 @@ case "$path" in
     printf 'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n'
     printf '{"recording":%s,"autorec":%s,"sd":%s,"free_mb":%s,"total_mb":%s}' "$REC" "$AUTO" "$SD" "$FREE" "$TOT"
     sleep 1; exit 0 ;;
+  /api/time)
+    # report / set the clock. query: set=<unix-epoch-seconds>
+    case "$q" in
+      *set=*) e="${q#*set=}"; e="${e%%&*}"
+              case "$e" in [0-9]*) date -s @"$e" >/dev/null 2>&1 ;; esac ;;
+    esac
+    NOW=`date +%s`; UTC=`TZ=UTC date '+%Y-%m-%d %H:%M:%S'`; LOC=`date '+%Y-%m-%d %H:%M:%S %Z'`
+    printf 'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n'
+    printf '{"epoch":%s,"utc":"%s","local":"%s"}' "${NOW:-0}" "$UTC" "$LOC"
+    sleep 1; exit 0 ;;
   /api/adc)
     # live SAR-ADC telemetry (raw counts + scale V/LSB)
     r0=`cat $IIO/in_voltage0_raw 2>/dev/null`

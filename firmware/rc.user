@@ -10,6 +10,14 @@
 [ -e /tmp/localcam.lock ] && exit 0
 : > /tmp/localcam.lock
 
+# This board has no RTC, so the clock starts in 2022 every boot. We set the
+# timezone here (inherited by tcpsvd/httpd and recorderd, so the web UI and the
+# recording filenames read in local time) and sync over NTP once Wi-Fi is up.
+# Edit /rom/config/tz to change zone; default is Israel (IST/IDT).
+TZ=`cat /rom/config/tz 2>/dev/null`
+[ -z "$TZ" ] && TZ='IST-2IDT,M3.5.0/3,M10.5.0/4'
+export TZ
+
 IIO=/sys/bus/iio/devices/iio:device0
 
 # --- wait up to ~60s for Wi-Fi (the stock "networks" app joins using /rom/config/wifi.json) ---
@@ -21,6 +29,14 @@ done
 
 # --- keep inbound TCP responsive: disable the RTL8188 firmware power-save ---
 echo 0 > /proc/net/rtl8188fu/wlan0/en_fwps 2>/dev/null
+
+# --- set the clock over NTP (no RTC on this board) and keep it synced ---
+# One shot now, then re-sync hourly to correct drift. The portal can also set
+# the clock from the viewer's device (GET /api/time?set=<epoch>). Server is
+# overridable via /rom/config/ntp (default pool.ntp.org).
+NTPSRV=`cat /rom/config/ntp 2>/dev/null`; [ -z "$NTPSRV" ] && NTPSRV=pool.ntp.org
+( ntpd -nq -p "$NTPSRV" >/dev/null 2>&1
+  while true; do sleep 3600; ntpd -nq -p "$NTPSRV" >/dev/null 2>&1; done ) &
 
 # --- passwordless root shell over the network for development ---
 # (the stock login-gated telnetd already holds :23, so we use :2323)

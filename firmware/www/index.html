@@ -74,6 +74,12 @@ footer{max-width:860px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-s
     </div>
     <div class="muted" id="recnote" style="margin-top:8px">board button (short press) toggles the same recording</div>
   </div>
+  <div class="card"><h2>Time</h2>
+    <div class="row"><span class="k">Camera clock</span><span class="v" id="camtime">—</span></div>
+    <div class="row"><span class="k">Drift vs this device</span><span class="v" id="drift">—</span></div>
+    <div style="margin-top:12px"><button id="timebtn" class="btn">Sync to this device</button></div>
+    <div class="muted" style="margin-top:8px">no RTC on board — synced over NTP at boot &amp; hourly</div>
+  </div>
 </div>
 <div class="card" style="margin-top:14px"><h2>Streams</h2>
   <div class="uri">Main <code id="rtspmain">rtsp://…:554</code><span class="copy" data-t="rtspmain">copy</span></div>
@@ -134,5 +140,22 @@ document.getElementById('autorec').onchange=function(){
   fetch('/api/rec?autorec='+(this.checked?'on':'off')).then(pollRec);
 };
 pollRec(); setInterval(pollRec,3000);
+
+// clock: show camera time, sync to this device (auto if drift > 60s)
+var autoSynced=false;
+function pollTime(){
+  fetch('/api/time').then(function(r){return r.json()}).then(function(d){
+    document.getElementById('camtime').textContent=d.local||d.utc;
+    var drift=Math.round(Date.now()/1000 - d.epoch);
+    var el=document.getElementById('drift'), ad=Math.abs(drift);
+    el.textContent=(ad<2?'in sync':(drift>0?'+':'-')+ad+'s');
+    el.style.color = ad>60?'#f85149':(ad>5?'#d29922':'#3fb950');
+    if(!autoSynced && ad>60){ autoSynced=true; fetch('/api/time?set='+Math.floor(Date.now()/1000)).then(pollTime); }
+  }).catch(function(){});
+}
+document.getElementById('timebtn').onclick=function(){
+  fetch('/api/time?set='+Math.floor(Date.now()/1000)).then(pollTime);
+};
+pollTime(); setInterval(pollTime,5000);
 </script>
 </body></html>
