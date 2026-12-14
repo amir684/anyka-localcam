@@ -34,6 +34,34 @@ case "$path" in
     printf 'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n'
     printf '{"recording":%s,"autorec":%s,"sd":%s,"free_mb":%s,"total_mb":%s}' "$REC" "$AUTO" "$SD" "$FREE" "$TOT"
     sleep 1; exit 0 ;;
+  /api/wifi)
+    # report / change the Wi-Fi the camera joins.
+    # query: ssid=<b64url>&pwd=<b64url> -- the portal base64url-encodes both, so
+    # an SSID with "&" or spaces survives the query untouched (busybox sed is too
+    # weak for reliable URL-decoding; base64 -d is clean). SSIDs/passwords that
+    # contain a literal " or \ are not supported (rare).
+    nssid=""; npass=""
+    case "$q" in *ssid=*) b="${q#*ssid=}"; b="${b%%&*}"
+                 nssid=`printf '%s' "$b" | sed 's|-|+|g;s|_|/|g' | base64 -d 2>/dev/null` ;; esac
+    case "$q" in *pwd=*)  b="${q#*pwd=}"; b="${b%%&*}"
+                 npass=`printf '%s' "$b" | sed 's|-|+|g;s|_|/|g' | base64 -d 2>/dev/null` ;; esac
+    applied=false
+    if [ -n "$nssid" ]; then
+      printf '{"ssid":"%s","pwd":"%s","uuid":"cam-amir-2"}' "$nssid" "$npass" > /rom/config/wifi.json
+      printf '[{"ssid":"%s","pwd":"%s","enc":4,"preset":0,"dhcp":1}]' "$nssid" "$npass" > /rom/config/wifi_list.json
+      sync; applied=true
+      # apply AFTER the response is flushed. Restarting the networks app reloads
+      # the Wi-Fi driver and reboots anyway if the dongle re-enumeration is slow,
+      # so we just reboot cleanly: on boot the networks app reads the new
+      # wifi.json and joins the new network.
+      ( sleep 2; sync; reboot ) &
+    fi
+    CUR=`sed -n 's/.*"ssid"[ ]*:[ ]*"\([^"]*\)".*/\1/p' /rom/config/wifi.json 2>/dev/null`
+    IP=`ifconfig wlan0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p'`
+    AP=false; grep -q '[h]ostapd' /proc/*/cmdline 2>/dev/null && AP=true
+    printf 'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n'
+    printf '{"ssid":"%s","ip":"%s","ap":%s,"applied":%s}' "$CUR" "${IP:-}" "$AP" "$applied"
+    sleep 1; exit 0 ;;
   /api/time)
     # report / set the clock. query: set=<unix-epoch-seconds>
     case "$q" in

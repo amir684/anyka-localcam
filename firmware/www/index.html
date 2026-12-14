@@ -28,6 +28,8 @@ code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:2
 .copy{cursor:pointer;color:var(--acc);font-size:12px;margin-left:8px;user-select:none}
 .btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer}
 .btn.rec{background:#f85149}
+.in{background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--fg);font-size:13px;width:100%}
+.in::placeholder{color:#55606b}
 .pill.rec{color:#f85149;border-color:#5a1f1f;background:#2a1314}
 .pill.rec:before{content:"\25cf  "}
 .uri{display:flex;align-items:center;gap:8px;margin:8px 0}
@@ -79,6 +81,16 @@ footer{max-width:860px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-s
     <div class="row"><span class="k">Drift vs this device</span><span class="v" id="drift">—</span></div>
     <div style="margin-top:12px"><button id="timebtn" class="btn">Sync to this device</button></div>
     <div class="muted" style="margin-top:8px">no RTC on board — synced over NTP at boot &amp; hourly</div>
+  </div>
+  <div class="card"><h2>Wi-Fi setup</h2>
+    <div class="row"><span class="k">Connected to</span><span class="v" id="wssid">—</span></div>
+    <div class="row"><span class="k">IP</span><span class="v" id="wip">—</span></div>
+    <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+      <input id="wssidin" class="in" placeholder="network name (SSID)">
+      <input id="wpwdin" class="in" type="password" placeholder="password">
+      <button id="wbtn" class="btn">Connect</button>
+    </div>
+    <div class="muted" id="wnote" style="margin-top:8px">the camera reconnects to the new network — this page may drop briefly, then reopen it at the new address</div>
   </div>
 </div>
 <div class="card" style="margin-top:14px"><h2>Streams</h2>
@@ -157,5 +169,22 @@ document.getElementById('timebtn').onclick=function(){
   fetch('/api/time?set='+Math.floor(Date.now()/1000)).then(pollTime);
 };
 pollTime(); setInterval(pollTime,5000);
+
+// wi-fi setup: show current network, let user switch (base64url so & and spaces survive)
+function b64url(s){return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_');}
+function pollWifi(){
+  fetch('/api/wifi').then(function(r){return r.json()}).then(function(d){
+    set('wssid', d.ap?'AP setup mode':(d.ssid||'—'));
+    set('wip', d.ip||'—');
+  }).catch(function(){});
+}
+document.getElementById('wbtn').onclick=function(){
+  var ss=document.getElementById('wssidin').value.replace(/^\s+|\s+$/g,'');
+  if(!ss){document.getElementById('wnote').textContent='enter a network name first';return;}
+  var pw=document.getElementById('wpwdin').value;
+  document.getElementById('wnote').textContent='applying — the camera will reconnect to “'+ss+'”; this page will drop, reopen it at the camera’s new address';
+  fetch('/api/wifi?ssid='+b64url(ss)+'&pwd='+b64url(pw)).catch(function(){});
+};
+pollWifi(); setInterval(pollWifi,5000);
 </script>
 </body></html>

@@ -27,6 +27,35 @@ while [ $i -lt 60 ]; do
   i=$((i+1)); sleep 1
 done
 
+# --- AP fallback: if we never joined a network (no SSID saved, wrong password,
+#     network gone), raise an access point so the portal is reachable to set
+#     Wi-Fi. The stock firmware ships hostapd + configs for exactly this; we stop
+#     the STA manager so it stops fighting for wlan0, then start the AP on
+#     192.168.10.1 (udhcpd hands out 192.168.10.20-254). Connect to the AP and
+#     open http://192.168.10.1 to pick a network. AP name/password overridable
+#     via /rom/config/ap_ssid and /rom/config/ap_pass. ---
+if ! ifconfig wlan0 2>/dev/null | grep -q "inet addr"; then
+  : > /tmp/ap_mode
+  # stop the stock STA manager (and its wrapper, so it does not respawn)
+  kill -9 `ps | grep '[r]un_app.sh networks' | awk '{print $1}'` 2>/dev/null
+  killall -9 networks wpa_supplicant udhcpc 2>/dev/null
+  sleep 1
+  APSSID=`cat /rom/config/ap_ssid 2>/dev/null`; [ -z "$APSSID" ] && APSSID=LocalCam-Setup
+  sed "s/^ssid=.*/ssid=$APSSID/" /system/custom/bin/rtl_hostapd.conf > /tmp/rtl_hostapd.conf
+  APPASS=`cat /rom/config/ap_pass 2>/dev/null`
+  [ -n "$APPASS" ] && sed -i "s/^wpa_passphrase=.*/wpa_passphrase=$APPASS/" /tmp/rtl_hostapd.conf
+  /system/custom/bin/hostapd /tmp/rtl_hostapd.conf -B >/dev/null 2>&1
+  sleep 2
+  ifconfig wlan0 192.168.10.1 netmask 255.255.255.0 up
+  killall -9 udhcpd 2>/dev/null
+  udhcpd -fS /system/custom/bin/udhcpd.conf >/dev/null 2>&1 &
+  # keep the STA wrapper from clawing wlan0 back while we are in AP mode
+  ( while [ -e /tmp/ap_mode ]; do
+      kill -9 `ps | grep '[r]un_app.sh networks' | awk '{print $1}'` 2>/dev/null
+      sleep 5
+    done ) &
+fi
+
 # --- keep inbound TCP responsive: disable the RTL8188 firmware power-save ---
 echo 0 > /proc/net/rtl8188fu/wlan0/en_fwps 2>/dev/null
 
