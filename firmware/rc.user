@@ -3,6 +3,13 @@
 # be edited at any time over telnet WITHOUT re-packing system.dat.
 # Started at boot by the two-line hook appended to /system/bin/ipcam.sh.
 
+# Run only once per boot: the stock pipeline can re-invoke the hook, which would
+# otherwise start duplicate GooLink-killer and button-watcher loops (two button
+# watchers cancel each other's toggles). The lock lives in RAM, so it clears on
+# every reboot.
+[ -e /tmp/localcam.lock ] && exit 0
+: > /tmp/localcam.lock
+
 IIO=/sys/bus/iio/devices/iio:device0
 
 # --- wait up to ~60s for Wi-Fi (the stock "networks" app joins using /rom/config/wifi.json) ---
