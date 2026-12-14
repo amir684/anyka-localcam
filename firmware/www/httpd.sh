@@ -4,11 +4,36 @@ IIO=/sys/bus/iio/devices/iio:device0
 read req
 set -- $req
 path=$2
+# split off any ?query
+q=""
+case "$path" in *\?*) q="${path#*\?}"; path="${path%%\?*}" ;; esac
 f="/tmp/www$path"
 ct="application/octet-stream"
 case "$path" in
   /api/state)
     ct="application/json"; f="/tmp/www/state.json" ;;
+  /api/rec)
+    # recording status + control. query: set=on|off|toggle, autorec=on|off
+    case "$q" in
+      *set=on*)     : > /tmp/rec_on ;;
+      *set=off*)    rm -f /tmp/rec_on ;;
+      *set=toggle*) if [ -e /tmp/rec_on ]; then rm -f /tmp/rec_on; else : > /tmp/rec_on; fi ;;
+    esac
+    case "$q" in
+      *autorec=on*)  : > /rom/config/autorec ;;
+      *autorec=off*) rm -f /rom/config/autorec ;;
+    esac
+    REC=false; [ -e /tmp/rec_on ] && REC=true
+    AUTO=false; [ -f /rom/config/autorec ] && AUTO=true
+    SD=false; FREE=0; TOT=0
+    if grep -q ' /mnt/s0 ' /proc/mounts 2>/dev/null; then
+      SD=true
+      set -- `df -m /mnt/s0 2>/dev/null | sed -n '2p'`
+      TOT=${2:-0}; FREE=${4:-0}
+    fi
+    printf 'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n'
+    printf '{"recording":%s,"autorec":%s,"sd":%s,"free_mb":%s,"total_mb":%s}' "$REC" "$AUTO" "$SD" "$FREE" "$TOT"
+    sleep 1; exit 0 ;;
   /api/adc)
     # live SAR-ADC telemetry (raw counts + scale V/LSB)
     r0=`cat $IIO/in_voltage0_raw 2>/dev/null`

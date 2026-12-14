@@ -26,6 +26,10 @@ code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:2
 .batv{font-size:12px;color:var(--mut)}
 .muted{font-size:12px;color:var(--mut)}
 .copy{cursor:pointer;color:var(--acc);font-size:12px;margin-left:8px;user-select:none}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer}
+.btn.rec{background:#f85149}
+.pill.rec{color:#f85149;border-color:#5a1f1f;background:#2a1314}
+.pill.rec:before{content:"\25cf  "}
 .uri{display:flex;align-items:center;gap:8px;margin:8px 0}
 footer{max-width:860px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-size:12px}
 .spin{color:var(--mut)}
@@ -57,6 +61,18 @@ footer{max-width:860px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-s
     <div class="row"><span class="k">ch1</span><span class="v" id="adc1">—</span></div>
     <div class="row"><span class="k">ch2</span><span class="v" id="adc2">—</span></div>
     <div class="muted" id="adcnote" style="margin-top:8px">raw counts &middot; one channel is the battery via a divider — calibrate in /rom/config/battery.conf</div>
+  </div>
+  <div class="card"><h2>Recording</h2>
+    <div class="row"><span class="k">Status</span><span class="v"><span class="pill" id="recpill">—</span></span></div>
+    <div class="row"><span class="k">SD card</span><span class="v" id="sd">—</span></div>
+    <div class="row"><span class="k">Free</span><span class="v" id="sdfree">—</span></div>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">
+      <button id="recbtn" class="btn">—</button>
+      <label class="muted" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="autorec"> record on boot
+      </label>
+    </div>
+    <div class="muted" id="recnote" style="margin-top:8px">board button (short press) toggles the same recording</div>
   </div>
 </div>
 <div class="card" style="margin-top:14px"><h2>Streams</h2>
@@ -98,5 +114,25 @@ function pollAdc(){
   }).catch(function(){});
 }
 pollAdc(); setInterval(pollAdc,3000);
+
+// recording status + control
+function pollRec(){
+  fetch('/api/rec').then(function(r){return r.json()}).then(function(d){
+    var p=document.getElementById('recpill'), b=document.getElementById('recbtn');
+    if(d.recording){p.textContent='recording';p.className='pill rec';b.textContent='Stop recording';b.className='btn rec';}
+    else{p.textContent='idle';p.className='pill off';b.textContent='Start recording';b.className='btn';}
+    document.getElementById('sd').textContent=d.sd?'mounted':'no card';
+    document.getElementById('sdfree').textContent=d.sd?(d.free_mb+' / '+d.total_mb+' MB free'):'—';
+    document.getElementById('autorec').checked=!!d.autorec;
+    b.disabled=!d.sd;
+  }).catch(function(){});
+}
+document.getElementById('recbtn').onclick=function(){
+  fetch('/api/rec?set=toggle').then(pollRec);
+};
+document.getElementById('autorec').onchange=function(){
+  fetch('/api/rec?autorec='+(this.checked?'on':'off')).then(pollRec);
+};
+pollRec(); setInterval(pollRec,3000);
 </script>
 </body></html>

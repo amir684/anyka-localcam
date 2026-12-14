@@ -50,3 +50,49 @@ printf '{"model":"AK3918EV330","soc":"ARMv5TEJ Anyka","kernel":"4.4.192","sensor
 
 # --- start the web server on :80 ---
 tcpsvd -c 10 0.0.0.0 80 /tmp/www/httpd.sh >/tmp/httpd.log 2>&1 &
+
+# --- recording control: board button (GPIO0, active-low) toggles SD recording ---
+# "recording ON" == the stock recorderd process is running (it records to the SD
+# card per /rom/config/record_cfg.json as soon as it starts, and stops the moment
+# it is killed). We take recorderd away from the stock run_app.sh supervisor,
+# because that supervisor REBOOTS the camera after 10 restarts -- so toggling by
+# restarting recorderd under it would reboot the camera every ~10 presses. Our own
+# loop restarts it with no such counter. recorderd ignores SIGTERM, so we use -9.
+#
+# Default at boot is OFF (saves battery). Create /rom/config/autorec to start
+# recording automatically on every boot instead.
+rm -f /tmp/recctl_stop
+if [ -f /rom/config/autorec ]; then : > /tmp/rec_on; else rm -f /tmp/rec_on; fi
+# detach recorderd from the stock supervisor and stop it, so we begin in our state.
+# SIGKILL the supervisor FIRST (a plain SIGTERM lets it respawn+count recorderd's
+# exit, and it reboots the camera after 10 such counts), THEN kill recorderd.
+kill -9 $(ps | grep '[r]un_app.sh recorderd' | awk '{print $1}') 2>/dev/null
+kill -9 $(pidof recorderd) 2>/dev/null
+
+( BTN=/sys/class/gpio/gpio0/value
+  STATE=/tmp/rec_on
+  held=0; tick=0
+  while [ ! -e /tmp/recctl_stop ]; do
+    v=`cat $BTN 2>/dev/null`
+    if [ "$v" = "0" ]; then
+      held=$((held+1))
+    else
+      # a short press is 1..40 samples (~0.05s..2s) low; toggle on release
+      if [ $held -ge 1 ] && [ $held -le 40 ]; then
+        if [ -e $STATE ]; then rm -f $STATE; else : > $STATE; fi
+      fi
+      held=0
+    fi
+    tick=$((tick+1))
+    if [ $tick -ge 20 ]; then
+      tick=0
+      # keep the stock supervisor from grabbing recorderd back
+      kill -9 $(ps | grep '[r]un_app.sh recorderd' | awk '{print $1}') 2>/dev/null
+      if [ -e $STATE ]; then
+        pidof recorderd >/dev/null 2>&1 || /usr/bin/recorderd >/dev/null 2>&1 &
+      else
+        P=`pidof recorderd`; [ -n "$P" ] && kill -9 $P 2>/dev/null
+      fi
+    fi
+    usleep 50000
+  done ) &
