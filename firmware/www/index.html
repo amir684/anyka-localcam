@@ -18,18 +18,6 @@ main{max-width:860px;margin:0 auto;padding:20px}
 .pill.on{color:var(--ok);border-color:#1f4428;background:#0f2417}
 .pill.off{color:var(--warn);border-color:#4a3a12;background:#241d0f}
 code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:13px;word-break:break-all;display:inline-block}
-.live{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:10px}
-.live img{width:100%;height:100%;object-fit:contain;display:none}
-.live.hasframe img{display:block}
-.poster{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--mut);text-align:center;padding:12px}
-.live.hasframe .poster{display:none}
-.poster .big{font-size:16px;color:var(--fg);letter-spacing:.1em;font-weight:600}
-.poster .sub{font-size:12px;max-width:280px}
-.nosig{width:50px;height:50px;border-radius:50%;border:2px solid var(--warn);color:var(--warn);display:flex;align-items:center;justify-content:center;font-size:24px;animation:pulse 1.8s infinite}
-@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
-.livebar{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mut);margin-bottom:16px}
-.livebar .ld{width:8px;height:8px;border-radius:50%;background:var(--warn);transition:.3s}
-.livebar.on .ld{background:var(--ok);box-shadow:0 0 6px var(--ok)}
 .bat{display:flex;align-items:center;gap:14px;margin-bottom:10px}
 .batbox{position:relative;width:76px;height:34px;border:2px solid var(--fg);border-radius:5px;padding:3px}
 .batbox:after{content:"";position:absolute;right:-6px;top:9px;width:4px;height:14px;background:var(--fg);border-radius:0 2px 2px 0}
@@ -44,15 +32,6 @@ footer{max-width:860px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-s
 </style></head><body>
 <header><span class="dot"></span><h1>LocalCam</h1><span class="tag" id="model">AK3918EV330</span></header>
 <main>
-<div class="live" id="live">
-  <img id="cam" alt="camera frame">
-  <div class="poster">
-    <div class="nosig">&#9888;</div>
-    <div class="big">NO SIGNAL</div>
-    <div class="sub">No image sensor detected. Connect a sensor and the live view appears here automatically.</div>
-  </div>
-</div>
-<div class="livebar" id="livebar"><span class="ld"></span><span id="livetxt">live snapshot &middot; /onvif/snapshot &middot; refresh 2.5s</span></div>
 <div class="grid">
   <div class="card"><h2>Device</h2>
     <div class="row"><span class="k">SoC</span><span class="v" id="soc">—</span></div>
@@ -83,7 +62,7 @@ footer{max-width:860px;margin:0 auto;padding:0 20px 30px;color:var(--mut);font-s
 <div class="card" style="margin-top:14px"><h2>Streams</h2>
   <div class="uri">Main <code id="rtspmain">rtsp://…:554</code><span class="copy" data-t="rtspmain">copy</span></div>
   <div class="uri">ONVIF <code id="onvifurl">http://…:8999/onvif/device_service</code><span class="copy" data-t="onvifurl">copy</span></div>
-  <p class="spin" style="font-size:12px">Point your NVR at the ONVIF URL (it auto-discovers profiles). The RTSP path is issued per-session by ONVIF GetStreamUri.</p>
+  <p class="spin" style="font-size:12px">Live view: open the stream in VLC or your NVR (H.265 / HEVC). Point your NVR at the ONVIF URL — it auto-discovers profiles; the RTSP path is issued per-session by ONVIF GetStreamUri. This firmware exposes no JPEG snapshot, so there is no in-browser preview.</p>
 </div>
 </main>
 <footer>Served from the camera · <span id="src" class="spin">reading live state…</span></footer>
@@ -119,21 +98,5 @@ function pollAdc(){
   }).catch(function(){});
 }
 pollAdc(); setInterval(pollAdc,3000);
-
-// live snapshot viewer
-(function(){
-  var live=document.getElementById('live'), cam=document.getElementById('cam'),
-      bar=document.getElementById('livebar'), txt=document.getElementById('livetxt');
-  var base=location.protocol+'//'+location.hostname+':8999/onvif/snapshot';
-  function noframe(){ live.classList.remove('hasframe'); bar.classList.remove('on'); txt.textContent='no frame (sensor?) · retrying'; }
-  function tick(){
-    var img=new Image(), done=false;
-    var to=setTimeout(function(){ if(!done){ done=true; noframe(); } }, 3000);
-    img.onload=function(){ if(done)return; done=true; clearTimeout(to); cam.src=img.src; live.classList.add('hasframe'); bar.classList.add('on'); txt.textContent='live · '+new Date().toLocaleTimeString(); };
-    img.onerror=function(){ if(done)return; done=true; clearTimeout(to); noframe(); };
-    img.src=base+'?t='+Date.now();
-  }
-  tick(); setInterval(tick, 2500);
-})();
 </script>
 </body></html>
